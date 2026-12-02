@@ -1,9 +1,42 @@
 services:
+  db:
+    image: postgres:16
+    environment:
+      # Local development credentials only. Override them in .env if you like;
+      # real secrets for deployed environments are handled separately (Day 13).
+      POSTGRES_DB: ${POSTGRES_DB:-careplan}
+      POSTGRES_USER: ${POSTGRES_USER:-careplan}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-careplan_dev}
+    ports:
+      - "5432:5432"      # expose the DB to your machine so TablePlus/DBeaver can connect
+    volumes:
+      - pgdata:/var/lib/postgresql/data   # store DB files in a named volume so data survives `docker compose down`
+    healthcheck:
+      # "Is Postgres ready to accept connections?" - web waits for this before starting
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-careplan} -d ${POSTGRES_DB:-careplan}"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
   web:
     build: .
     ports:
       - "8000:8000"      # your machine's port 8000 -> the container's port 8000
     env_file:
       - .env             # inject ANTHROPIC_API_KEY from .env into the container's environment
+    environment:
+      # How Django finds the database. "db" is the service name above:
+      # inside Docker's network, service names work as hostnames.
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:-careplan}
+      POSTGRES_USER: ${POSTGRES_USER:-careplan}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-careplan_dev}
     volumes:
       - .:/app           # mount local code into the container: edits auto-reload, no rebuild needed
+    depends_on:
+      db:
+        condition: service_healthy   # don't start Django until Postgres is ready
+
+volumes:
+  pgdata:                # named volume managed by Docker; deleted only by `docker compose down -v`

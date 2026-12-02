@@ -2,7 +2,6 @@
 Django settings - MVP version, deliberately kept to the bare minimum.
 
 Some intentional shortcomings:
-- No DATABASES: data lives in memory (PostgreSQL comes on Day 3)
 - DEBUG=True: errors show a detailed debug page. Handy in development,
   but must be turned off before going live (Day 8)
 """
@@ -39,8 +38,21 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "config.wsgi.application"
 
-# No database! PostgreSQL gets added here on Day 3
-DATABASES = {}
+# PostgreSQL, running as the "db" service in docker-compose.yml.
+# Connection details come from environment variables, never hardcoded.
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.postgresql",
+        "HOST": os.environ.get("POSTGRES_HOST", "localhost"),
+        "PORT": os.environ.get("POSTGRES_PORT", "5432"),
+        "NAME": os.environ.get("POSTGRES_DB", "careplan"),
+        "USER": os.environ.get("POSTGRES_USER", "careplan"),
+        "PASSWORD": os.environ.get("POSTGRES_PASSWORD", ""),
+    }
+}
+
+# Primary keys are auto-incrementing 64-bit integers (surrogate keys)
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 USE_TZ = True
 

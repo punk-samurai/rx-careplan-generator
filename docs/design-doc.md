@@ -1,7 +1,7 @@
 # Design Doc: Rx Care Plan Generator
 
-**Status:** Day 1 draft — requirement clarified, no tech stack decided yet
-**Last updated:** 2026-11-20
+**Status:** Day 3 — data model in progress
+**Last updated:** 2026-12-02
 
 ## 1. Problem Statement
 
@@ -40,8 +40,11 @@ The pharmacy is short-staffed and backlogged on this task. We need a tool that l
 - Medication history (list of strings)
 - Patient Records (string OR PDF document) — free-text/unstructured clinical details (e.g. sex, weight, allergies, DOB, recent history) that aren't broken into their own fields in the original requirement
 
-### 4.2 Open question (not yet resolved with customer)
-The example patient record includes fields not listed as required inputs (Sex, Weight, Allergies, DOB). **Decision needed:** should these become their own structured fields, or stay inside the free-text `Patient Records` field? This affects the DB schema (dedicated columns vs. a single text/blob field) and will be revisited once we get to database design.
+### 4.2 Fields not in the required inputs (partially resolved)
+The example patient record includes fields not listed as required inputs (Sex, Weight, Allergies, DOB).
+
+- **DOB — decided (Day 3): structured field on Patient.** The duplicate-detection rule "Name + DOB match, MRN differs" (Section 6) cannot be checked unless DOB is stored as its own field, so DOB is added to the input form and the Patient table.
+- **Sex, Weight, Allergies — still open:** they stay inside the free-text `Patient Records` field for now, since no business rule depends on them.
 
 ## 5. Output: Care Plan Structure
 
@@ -94,7 +97,7 @@ Delivered as a downloadable text file.
 
 ## 10. Open Questions for Customer
 
-1. Should Sex/Weight/Allergies/DOB be dedicated structured fields, or remain inside `Patient Records` free text?
+1. Should Sex/Weight/Allergies be dedicated structured fields, or remain inside `Patient Records` free text? (DOB resolved on Day 3: it is a structured field, see Section 4.2. To confirm with customer that collecting DOB on the form is acceptable.)
 2. Is "Referring Provider" in the input fields the same entity as "Provider" in the duplicate-detection rules? (Assumed yes — same entity, different label in different sections of the doc.)
 
 ## 11. Tech Stack
