@@ -15,7 +15,7 @@
 <body>
   <h1>Rx Care Plan Generator</h1>
 
-  <!-- 表单：字段名和 views.py 里 data.get("...") 一一对应 -->
+  <!-- Form: each field name matches a data.get("...") call in views.py -->
   <form id="order-form">
     <label>Patient First Name <input name="patient_first_name"></label>
     <label>Patient Last Name <input name="patient_last_name"></label>
@@ -37,15 +37,15 @@
     const result = document.getElementById("result");
 
     form.addEventListener("submit", async (e) => {
-      e.preventDefault();  // 阻止浏览器默认的整页刷新提交
+      e.preventDefault();  // stop the browser's default full-page form submit
 
-      // 1. 把表单数据打包成一个 JS 对象 → JSON
+      // 1. Pack the form data into a JS object -> JSON
       const data = Object.fromEntries(new FormData(form));
 
       result.hidden = false;
       result.textContent = "Generating... (this takes 10-30 seconds)";
 
-      // 2. POST 给后端，然后干等 —— 这就是 "同步" 的体验
+      // 2. POST to the backend, then just wait - this is what "synchronous" feels like
       const res = await fetch("/api/orders/", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -53,7 +53,7 @@
       });
       const body = await res.json();
 
-      // 3. 显示结果
+      // 3. Show the result
       result.textContent = res.ok
         ? `Order #${body.id} — ${body.patient_name} — ${body.medication_name}\n\n${body.care_plan}`
         : `Error: ${body.error}`;

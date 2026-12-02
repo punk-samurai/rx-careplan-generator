@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Django 的命令行入口：runserver 等命令都从这里进。"""
+"""Django's command-line entry point: runserver and other commands start here."""
 import os
 import sys
 

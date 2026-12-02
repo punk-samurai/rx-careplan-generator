@@ -1,18 +1,20 @@
-# 基础镜像：一个装好了 Python 3.12 的精简 Linux
+# Base image: a slim Linux with Python 3.12 preinstalled
 FROM python:3.12-slim
 
-# 让 print / log 立刻输出到 terminal，不要缓存
+# Flush print/log output to the terminal immediately instead of buffering it
 ENV PYTHONUNBUFFERED=1
 
-# 容器里的工作目录
+# Working directory inside the container
 WORKDIR /app
 
-# 先只拷 requirements.txt 再装依赖：依赖没变时 Docker 会复用缓存，重新 build 更快
+# Copy requirements.txt first and install dependencies. If dependencies haven't
+# changed, Docker reuses this cached layer and rebuilds are much faster.
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# 再拷贝全部代码
+# Then copy the rest of the code
 COPY . .
 
-# 启动 Django 开发服务器；0.0.0.0 表示接受容器外部（你的浏览器）的请求
+# Start the Django dev server. 0.0.0.0 accepts requests from outside the
+# container (i.e. your browser).
 CMD ["python", "manage.py", "runserver", "0.0.0.0:8000"]

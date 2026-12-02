@@ -1,43 +1,52 @@
 """
-MVP 的全部后端逻辑都在这个文件里（故意没分层，Day 7 再拆成 Controller-Service-Repository）。
+All of the MVP's backend logic lives in this one file (intentionally not layered;
+on Day 7 we split it into Controller-Service-Repository).
 
-一个请求的完整旅程：
-  浏览器提交表单
-    → config/urls.py 找到 create_order
-    → create_order 读出病人信息
-    → call_llm 同步调用 Claude（用户在这里干等 10-30 秒）
-    → 结果存进内存字典 ORDERS
-    → 返回 JSON 给浏览器显示
+The full journey of one request:
+  Browser submits the form
+    -> config/urls.py routes it to create_order
+    -> create_order reads the patient info
+    -> call_llm calls Claude synchronously (the user just waits 10-30 seconds)
+    -> the result is stored in the in-memory dict ORDERS
+    -> JSON is returned to the browser for display
 """
 import json
+import logging
+import time
 
 import anthropic
 from django.http import JsonResponse
 from django.shortcuts import render
 from django.views.decorators.csrf import csrf_exempt
 
+# One logger per module. __name__ == "orders.views", so every log line shows
+# which file it came from. How the lines are formatted and where they go
+# (terminal, file) is configured once in config/settings.py -> LOGGING.
+logger = logging.getLogger(__name__)
+
 # ---------------------------------------------------------------------------
-# "数据库"：就是一个 Python 字典。
-# key = 订单 id，value = 订单内容。服务器一重启，这里就清空了（Day 3 解决）。
+# The "database": just a Python dict.
+# key = order id, value = order contents. It is wiped whenever the server
+# restarts (fixed on Day 3).
 # ---------------------------------------------------------------------------
 ORDERS = {}
 NEXT_ID = 1
 
-# Claude 客户端。不传 api_key 时，SDK 会自动读环境变量 ANTHROPIC_API_KEY，
-# 而这个环境变量是 docker-compose.yml 的 env_file 从 .env 注入的。
-# 所以代码里从头到尾看不到 key —— 这就是 "key 不写在代码里"。
+# Claude client. With no api_key argument, the SDK reads the ANTHROPIC_API_KEY
+# environment variable, which docker-compose.yml injects from .env via env_file.
+# So the key never appears anywhere in the code - that's "keys don't go in code".
 client = anthropic.Anthropic()
 
 MODEL = "claude-opus-5-5"
 
 
 def index(request):
-    """首页：返回 HTML 表单。"""
+    """Home page: return the HTML form."""
     return render(request, "orders/index.html")
 
 
 def build_prompt(data):
-    """把表单数据拼成给 LLM 的 prompt。care plan 的 4 个必需部分写死在这里。"""
+    """Turn the form data into the LLM prompt. The 4 required care plan sections are hardcoded here."""
     return f"""You are a clinical pharmacist at a specialty pharmacy.
 Write a pharmacist care plan for ONE medication order, based on the data below.
 
@@ -63,16 +72,18 @@ Write in plain text (no markdown tables). Be concise and clinically specific."""
 
 def call_llm(prompt):
     """
-    同步调用 Claude：这一行会一直卡住，直到 LLM 写完（10-30 秒）。
-    这期间这个请求什么都干不了 —— 记住这个感觉，Day 4 就是来解决它的。
+    Synchronous call to Claude: this line blocks until the LLM finishes writing
+    (10-30 seconds). The request can't do anything else in the meantime -
+    remember how that feels, because Day 4 is about fixing it.
     """
     response = client.beta.messages.create(
         model=MODEL,
         max_tokens=16000,
-        # effort 控制模型"想多深"：medium 在速度和质量之间折中
+        # effort controls how deeply the model thinks: medium balances speed and quality
         output_config={"effort": "medium"},
-        # 医疗内容偶尔会被安全分类器误拒；开启 fallback 后，
-        # 被拒时 API 会自动换一个模型重试，不用我们自己处理
+        # Medical content is occasionally declined by safety classifiers by mistake.
+        # With fallback on, the API automatically retries on another model when
+        # that happens, so we don't have to handle it ourselves.
         betas=["server-side-fallback-2026-07-01"],
         fallbacks="default",
         messages=[{"role": "user", "content": prompt}],
@@ -81,29 +92,37 @@ def call_llm(prompt):
     if response.stop_reason == "refusal":
         raise RuntimeError("LLM declined to generate this care plan")
 
-    # response.content 是一个 block 列表（可能有 thinking、text 等），只取文字部分
+    # response.content is a list of blocks (thinking, text, ...); keep only the text
     return "".join(block.text for block in response.content if block.type == "text")
 
 
-@csrf_exempt  # MVP 先关掉 CSRF 检查，让前端 fetch 能直接 POST（上线前要处理）
+@csrf_exempt  # MVP: CSRF check disabled so the frontend fetch can POST directly (must be handled before going live)
 def create_order(request):
-    """POST /api/orders/ —— 提交病人信息，同步生成 care plan，一次性返回。"""
+    """POST /api/orders/ - submit patient info, generate a care plan synchronously, return it in one response."""
     global NEXT_ID
 
     if request.method != "POST":
         return JsonResponse({"error": "Use POST"}, status=405)
 
-    # 1. 读取前端发来的 JSON（先不做任何验证 —— Day 8 再加）
+    # 1. Read the JSON sent by the frontend (no validation yet - added on Day 8)
     data = json.loads(request.body)
+    # Log only non-identifying info. Patient name/MRN are PHI and must never end up in logs.
+    logger.info("Request received: medication=%s", data.get("medication_name"))
 
-    # 2. 调用 LLM。只做最基本的保护：LLM 出错时不让服务器崩，
-    #    也不把报错细节（可能含 PHI）返回给前端。完整的 error handling 在 Day 8。
+    # 2. Call the LLM. Only the most basic protection: if the LLM fails, the
+    #    server doesn't crash, and error details (which may contain PHI) are
+    #    not sent to the frontend. Full error handling comes on Day 8.
+    logger.info("Calling LLM (%s)...", MODEL)
+    start = time.time()
     try:
         care_plan = call_llm(build_prompt(data))
-    except (anthropic.APIError, RuntimeError):
+    except (anthropic.APIError, RuntimeError) as e:
+        # Log the error type (not the message or patient data), so a failure is never silent
+        logger.error("X. LLM call FAILED after %.1fs: %s", time.time() - start, type(e).__name__)
         return JsonResponse({"error": "Care plan generation failed. Please try again."}, status=502)
+    logger.info("LLM returned after %.1fs (%d chars)", time.time() - start, len(care_plan))
 
-    # 3. 存进内存字典
+    # 3. Store it in the in-memory dict
     order_id = NEXT_ID
     NEXT_ID += 1
     ORDERS[order_id] = {
@@ -112,10 +131,23 @@ def create_order(request):
         "medication_name": data.get("medication_name"),
         "care_plan": care_plan,
     }
-
-    # 4. 返回给前端：订单 id + care plan 内容
+    logger.info("Order %s created", order_id)
+    # 4. Return the order id + care plan to the frontend
     return JsonResponse(ORDERS[order_id], status=201)
 
 
-# TODO (Step 7, 你自己写): get_order(request, order_id)
-#   提示：你需要 ① 从 ORDERS 里按 id 找订单 ② 找不到时返回什么？③ 别忘了在 urls.py 注册
+# TODO (Step 7, write this yourself): get_order(request, order_id)
+#   Hints: (1) look up the order in ORDERS by id  (2) what should you return if it's not found?
+#          (3) don't forget to register it in urls.py
+def get_order(request, order_id):
+    """GET /api/orders/<id> - get the order detail by order id."""
+    if request.method != "GET":
+        return JsonResponse({"error": "Use GET"}, status=405)
+    
+    logger.info("Get Order Request received. order id %s", order_id)
+    order = ORDERS.get(order_id)
+    if not order:
+        logger.info("Order %s not found", order_id)
+        return JsonResponse({"error": "the order id does not exist"}, status=404)
+    return JsonResponse(order, status=200)
+    

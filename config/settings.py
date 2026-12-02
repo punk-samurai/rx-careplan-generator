@@ -1,22 +1,23 @@
 """
-Django 设置 —— MVP 版本，故意精简到最少。
+Django settings - MVP version, deliberately kept to the bare minimum.
 
-注意几个"故意的缺陷"：
-- 没有 DATABASES：数据存在内存里（Day 3 加 PostgreSQL）
-- DEBUG=True：出错时会显示详细报错页面，方便开发，但上线前必须关掉（Day 8）
+Some intentional shortcomings:
+- No DATABASES: data lives in memory (PostgreSQL comes on Day 3)
+- DEBUG=True: errors show a detailed debug page. Handy in development,
+  but must be turned off before going live (Day 8)
 """
 import os
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-# 开发用的 secret key。真正上线要放进 .env，和 API key 一个道理
+# Development-only secret key. In production it belongs in .env, same idea as the API key
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "dev-only-insecure-key")
 
 DEBUG = True
 ALLOWED_HOSTS = ["*"]
 
-# 只装我们自己的 app。Django 自带的 admin/auth 等都需要数据库，先不要
+# Only our own app. Django's built-in apps (admin, auth, ...) need a database, so skip them for now
 INSTALLED_APPS = [
     "orders",
 ]
@@ -31,14 +32,54 @@ TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
         "DIRS": [],
-        "APP_DIRS": True,  # 自动去 orders/templates/ 找 HTML
+        "APP_DIRS": True,  # automatically look for HTML in orders/templates/
         "OPTIONS": {},
     },
 ]
 
 WSGI_APPLICATION = "config.wsgi.application"
 
-# 没有数据库！—— Day 3 会在这里加上 PostgreSQL
+# No database! PostgreSQL gets added here on Day 3
 DATABASES = {}
 
 USE_TZ = True
+
+# ---------------------------------------------------------------------------
+# Logging: where log lines go and what they look like.
+# Code only calls logger.info(...); this config decides the destination.
+#   - console: shows up in the terminal / `docker compose logs`
+#   - file:    appended to logs/app.log, so it survives after the terminal is closed
+# logs/*.log is ignored by git (see .gitignore).
+# ---------------------------------------------------------------------------
+LOG_DIR = BASE_DIR / "logs"
+LOG_DIR.mkdir(exist_ok=True)
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "standard": {
+            # e.g. 2026-12-01 15:30:02 INFO orders.views 2. Calling LLM (claude-opus-5-5)...
+            "format": "%(asctime)s %(levelname)s %(name)s %(message)s",
+            "datefmt": "%Y-%m-%d %H:%M:%S",
+        },
+    },
+    "handlers": {
+        "console": {
+            "class": "logging.StreamHandler",
+            "formatter": "standard",
+        },
+        "file": {
+            "class": "logging.FileHandler",
+            "filename": LOG_DIR / "app.log",
+            "formatter": "standard",
+        },
+    },
+    "loggers": {
+        # Our app's logs: INFO and above go to both the terminal and the file
+        "orders": {
+            "handlers": ["console", "file"],
+            "level": "INFO",
+        },
+    },
+}

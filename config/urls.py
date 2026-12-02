@@ -1,14 +1,15 @@
 """
-URL 路由表：浏览器访问哪个地址 → 交给哪个函数处理。
-就像餐厅前台：客人说"我要点菜"，前台把他带到对应的服务员那里。
+URL routing table: which URL is handled by which function.
+Like a restaurant host: a guest says "I'd like to order", and the host
+walks them to the right waiter.
 """
 from django.urls import path
 
 from orders import views
 
 urlpatterns = [
-    path("", views.index),                       # 首页：显示表单
-    path("api/orders/", views.create_order),     # POST：提交病人信息，生成 care plan
+    path("", views.index),                       # Home page: shows the form
+    path("api/orders/", views.create_order),     # POST: submit patient info, generate a care plan
 
-    # TODO (Step 7, 你自己写): GET /api/orders/<id>/ → 拿之前生成的订单
+    path("api/orders/<int:order_id>/", views.get_order)
 ]

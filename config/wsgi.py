@@ -1,4 +1,4 @@
-"""WSGI 入口：生产环境的 web server 通过它启动 Django。现在用 runserver，暂时用不到。"""
+"""WSGI entry point: production web servers start Django through this. Not used yet (we use runserver)."""
 import os
 
 from django.core.wsgi import get_wsgi_application
