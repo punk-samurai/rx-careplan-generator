@@ -20,6 +20,7 @@
     <label>Patient First Name <input name="patient_first_name"></label>
     <label>Patient Last Name <input name="patient_last_name"></label>
     <label>Patient MRN <input name="patient_mrn"></label>
+    <label>Patient Date of Birth <input type="date" name="patient_dob"></label>
     <label>Referring Provider <input name="provider_name"></label>
     <label>Provider NPI <input name="provider_npi"></label>
     <label>Primary Diagnosis (ICD-10) <input name="primary_diagnosis"></label>
@@ -55,7 +56,7 @@
 
       // 3. Show the result
       result.textContent = res.ok
-        ? `Order #${body.id} — ${body.patient_name} — ${body.medication_name}\n\n${body.care_plan}`
+        ? `Order #${body.id} — ${body.patient_name} — ${body.medication_name} — ${body.status}\n\n${body.care_plan}`
         : `Error: ${body.error}`;
     });
   </script>
